@@ -7,7 +7,10 @@
 // (Console > Configurações do projeto > Contas de serviço > Gerar nova chave privada).
 // A chave dá acesso total ao projeto: ela está no .gitignore e não deve ir para o GitHub.
 //
-// Pode ser rodado de novo: os documentos de exemplo são sobrescritos.
+// Pode ser rodado de novo e volta a demonstração ao estado inicial: antes de
+// gravar, apaga o que as contas de demonstração criaram nos testes (caronas
+// publicadas, pedidos de vaga e avaliações entre elas). Documentos de contas
+// reais não são apagados.
 import { existsSync, readFileSync } from 'node:fs';
 
 import { cert, initializeApp } from 'firebase-admin/app';
@@ -47,9 +50,28 @@ for (const u of usuarios) {
 }
 console.log(`✔ ${usuarios.length} contas de demonstração`);
 
+// 2. Limpeza: apaga o que as contas de demonstração criaram nos ensaios, para
+// a apresentação começar do zero (pedido pendente, viagem para avaliar...).
+// Só entra o que envolve apenas contas de demonstração.
+const ids = usuarios.map((u) => u.id);
+const ehDemo = (id) => ids.includes(id);
+const paraApagar = [
+  ...(await db.collection('caronas').where('motoristaId', 'in', ids).get()).docs,
+  ...(await db.collection('reservas').where('passageiroId', 'in', ids).get()).docs.filter((d) =>
+    ehDemo(d.get('motoristaId')),
+  ),
+  ...(await db.collection('avaliacoes').where('autorId', 'in', ids).get()).docs.filter((d) =>
+    ehDemo(d.get('avaliadoId')),
+  ),
+];
+const escritor = db.bulkWriter();
+for (const d of paraApagar) escritor.delete(d.ref);
+await escritor.close();
+console.log(`✔ ${paraApagar.length} documentos antigos das contas de demonstração apagados (inclusive os dos testes)`);
+
 const lote = db.batch();
 
-// 2. Perfis públicos.
+// 3. Perfis públicos.
 for (const u of usuarios) {
   lote.set(db.doc(`usuarios/${u.id}`), {
     nome: u.nome,
@@ -60,7 +82,7 @@ for (const u of usuarios) {
   });
 }
 
-// 3. Caronas, já com as vagas ocupadas pelas reservas confirmadas.
+// 4. Caronas, já com as vagas ocupadas pelas reservas confirmadas.
 for (const c of caronas) {
   const confirmadas = reservas.filter((r) => r.caronaId === c.id && r.status === 'confirmada').length;
   const recorrente = !!c.diasSemana?.length;
@@ -84,7 +106,7 @@ for (const c of caronas) {
   });
 }
 
-// 4. Pedidos de vaga.
+// 5. Pedidos de vaga.
 for (const r of reservas) {
   const carona = caronas.find((c) => c.id === r.caronaId);
   lote.set(db.doc(`reservas/${r.caronaId}_${r.passageiroId}`), {
@@ -100,7 +122,7 @@ for (const r of reservas) {
   });
 }
 
-// 5. Avaliações.
+// 6. Avaliações.
 for (const a of avaliacoes) {
   lote.set(db.doc(`avaliacoes/${a.reservaId}_${a.autorId}`), {
     reservaId: a.reservaId,

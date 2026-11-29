@@ -90,7 +90,7 @@ Os valores do Firebase **não são segredos**: eles identificam o projeto, e que
 |---|---|
 | `npm run test:regras` | Testa as regras do Firestore no emulador local (27 casos; precisa de Java) |
 | `npm run emuladores` | Sobe os emuladores de Auth e Firestore para testar o app sem tocar no banco real |
-| `npm run popular` | Cadastra as contas de demonstração e os dados de exemplo no Firebase |
+| `npm run popular` | Cadastra as contas de demonstração e os dados de exemplo no Firebase. Rodar de novo volta a demonstração ao estado inicial: apaga o que essas contas criaram nos testes (contas reais não são afetadas) |
 | `npm run exportar` | Gera [`docs/estrutura-firestore.json`](docs/estrutura-firestore.json) a partir dos dados do Firestore |
 
 `popular` e `exportar` usam a chave de conta de serviço em `chave-servico.json` (Console → Configurações do projeto → Contas de serviço → Gerar nova chave privada). Essa chave dá acesso total ao projeto: está no `.gitignore` e não deve ir para o GitHub.
