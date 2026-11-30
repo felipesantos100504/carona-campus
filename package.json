@@ -12,7 +12,8 @@
     "test:regras": "firebase emulators:exec --only firestore --project demo-carona-campus \"node --test scripts/testar-regras.mjs\"",
     "popular": "node scripts/popular-banco.mjs",
     "exportar": "node scripts/exportar-estrutura.mjs",
-    "emuladores": "firebase emulators:start --only auth,firestore --project carona-campus-84abe"
+    "emuladores": "firebase emulators:start --only auth,firestore --project carona-campus-84abe",
+    "web:servidor": "node scripts/servidor-web.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/hanken-grotesk": "^0.4.3",

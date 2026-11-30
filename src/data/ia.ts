@@ -5,7 +5,7 @@ import { extrairViagemLocal, revisarTextoLocal } from './extracao-local';
 import { app } from './firebase';
 import type { Ponto } from './tipos';
 
-// Funcionalidade de IA (PRD, seção 6): o Gemini trabalha com texto livre em
+// Funcionalidade de IA (PRD, seção 6): o modelo trabalha com texto livre em
 // três pontos do app:
 // - publicação: o motorista descreve a viagem e a IA preenche os campos;
 // - busca: o passageiro diz para onde quer ir e a IA preenche a busca;
@@ -13,10 +13,13 @@ import type { Ponto } from './tipos';
 //   contato, documentos e linguagem ofensiva (RF-19).
 // Só o texto digitado é enviado ao modelo.
 //
-// Duas formas de chamar o Gemini (ADR-0007):
+// Três formas de chamar o modelo (ADR-0007), nesta ordem:
+// - Com EXPO_PUBLIC_OPENAI_API_KEY no .env: chamada à API da OpenAI. Na web
+//   publicada, EXPO_PUBLIC_OPENAI_URL aponta para um servidor intermediário
+//   que guarda a chave, e ela não vai dentro do app.
 // - Com EXPO_PUBLIC_GEMINI_API_KEY no .env: chamada direta à Gemini API com a
 //   chave do Google AI Studio (restrita à Gemini API no Google Cloud).
-// - Sem a chave: Firebase AI Logic, que guarda a chave no próprio Firebase.
+// - Sem nenhuma chave: Firebase AI Logic, que guarda a chave no próprio Firebase.
 //
 // Se a API falhar, demorar ou responder fora do formato esperado, o app usa a
 // extração por regras (extracao-local.ts) e, se nem ela reconhecer nada,
@@ -40,7 +43,7 @@ export type ViagemExtraida = {
   diasSemana?: number[];
   /** Outras informações para o passageiro (bagagem, regras do carro...). */
   observacoes?: string;
-  /** De onde vieram os dados: do Gemini ou da extração por regras (plano B). */
+  /** De onde vieram os dados: do modelo de IA ou da extração por regras (plano B). */
   fonte: 'ia' | 'regras';
 };
 
@@ -75,6 +78,10 @@ export class ErroExtracao extends Error {
 
 const MODELO = process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const CHAVE_GEMINI = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+const MODELO_OPENAI = process.env.EXPO_PUBLIC_OPENAI_MODEL || 'gpt-5.4-mini';
+const CHAVE_OPENAI = process.env.EXPO_PUBLIC_OPENAI_API_KEY;
+const URL_OPENAI = process.env.EXPO_PUBLIC_OPENAI_URL || 'https://api.openai.com/v1/chat/completions';
+const USAR_OPENAI = !!CHAVE_OPENAI || !!process.env.EXPO_PUBLIC_OPENAI_URL;
 const TEMPO_LIMITE_MS = 15000;
 // A revisão acontece ao tocar em Publicar/Salvar: espera menos e, se a IA
 // não responder, segue com a conferência por regras.
@@ -156,6 +163,26 @@ function paraAiLogic(e: Esquema): Esquema {
     items: e.items && paraAiLogic(e.items),
     properties: e.properties && Object.fromEntries(Object.entries(e.properties).map(([k, v]) => [k, paraAiLogic(v)])),
   };
+}
+
+/**
+ * A OpenAI usa JSON Schema no modo estrito: todo campo é obrigatório e sem
+ * campos extras. Os campos opcionais do esquema aceitam null, que a validação
+ * trata como "não informado".
+ */
+function paraOpenAI(e: Esquema, obrigatorio = true): Record<string, unknown> {
+  const tipo = e.type.toLowerCase();
+  const saida: Record<string, unknown> = { type: obrigatorio ? tipo : [tipo, 'null'] };
+  if (e.description) saida.description = e.description;
+  if (e.items) saida.items = paraOpenAI(e.items);
+  if (e.properties) {
+    saida.properties = Object.fromEntries(
+      Object.entries(e.properties).map(([k, v]) => [k, paraOpenAI(v, e.required?.includes(k) ?? false)]),
+    );
+    saida.required = Object.keys(e.properties);
+    saida.additionalProperties = false;
+  }
+  return saida;
 }
 
 // ---------- instruções ----------
@@ -320,17 +347,21 @@ function validarRevisao(bruto: unknown): string[] | null {
     .slice(0, 3);
 }
 
-// ---------- chamada ao Gemini ----------
+// ---------- chamada ao modelo ----------
 
 const ai = getAI(app, { backend: new GoogleAIBackend() });
 
-async function perguntarAoGemini(prompt: string, esquema: Esquema, tempoLimite = TEMPO_LIMITE_MS): Promise<unknown> {
+async function perguntarAoModelo(prompt: string, esquema: Esquema, tempoLimite = TEMPO_LIMITE_MS): Promise<unknown> {
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   const limite = new Promise<never>((_, rejeitar) => {
     temporizador = setTimeout(() => rejeitar(new Error('A IA demorou demais para responder.')), tempoLimite);
   });
   try {
-    const chamada = CHAVE_GEMINI ? viaGeminiApi(prompt, esquema, CHAVE_GEMINI) : viaAiLogic(prompt, esquema);
+    const chamada = USAR_OPENAI
+      ? viaOpenAI(prompt, esquema, CHAVE_OPENAI)
+      : CHAVE_GEMINI
+        ? viaGeminiApi(prompt, esquema, CHAVE_GEMINI)
+        : viaAiLogic(prompt, esquema);
     return JSON.parse(await Promise.race([chamada, limite]));
   } finally {
     clearTimeout(temporizador);
@@ -368,6 +399,25 @@ async function viaGeminiApi(prompt: string, esquema: Esquema, chave: string) {
   return parte;
 }
 
+/** Chamada à API da OpenAI (REST), com saída estruturada (JSON Schema estrito). */
+async function viaOpenAI(prompt: string, esquema: Esquema, chave?: string) {
+  const resposta = await fetch(URL_OPENAI, {
+    method: 'POST',
+    // Sem chave no app, quem autentica é o servidor intermediário.
+    headers: { 'Content-Type': 'application/json', ...(chave ? { Authorization: `Bearer ${chave}` } : {}) },
+    body: JSON.stringify({
+      model: MODELO_OPENAI,
+      messages: [{ role: 'user', content: `${prompt}\n\nCampos que o texto não informa ficam como null.` }],
+      response_format: { type: 'json_schema', json_schema: { name: 'resposta', strict: true, schema: paraOpenAI(esquema) } },
+    }),
+  });
+  if (!resposta.ok) throw new Error(`OpenAI respondeu ${resposta.status}`);
+  const corpo = await resposta.json();
+  const conteudo = corpo?.choices?.[0]?.message?.content;
+  if (typeof conteudo !== 'string') throw new Error('Resposta da OpenAI sem texto.');
+  return conteudo;
+}
+
 // ---------- funções usadas pelas telas ----------
 
 /** Publicação (motorista): texto livre → campos da viagem. */
@@ -375,11 +425,11 @@ export async function extrairViagem(textoLivre: string): Promise<ViagemExtraida>
   if (textoLivre.trim().length < 8) throw new ErroExtracao('Descreva a viagem com um pouco mais de detalhes.');
 
   try {
-    const viagem = validarPublicacao(await perguntarAoGemini(instrucoesPublicacao(textoLivre), ESQUEMA_PUBLICACAO));
+    const viagem = validarPublicacao(await perguntarAoModelo(instrucoesPublicacao(textoLivre), ESQUEMA_PUBLICACAO));
     if (viagem) return { ...viagem, fonte: 'ia' };
   } catch (e) {
     // Falha de rede, cota, chave ou JSON inválido: segue para o plano B.
-    console.warn('[IA] Gemini indisponível, usando extração por regras:', e);
+    console.warn('[IA] Modelo indisponível, usando extração por regras:', e);
   }
 
   const local = extrairViagemLocal(textoLivre);
@@ -392,10 +442,10 @@ export async function interpretarBusca(textoLivre: string): Promise<BuscaExtraid
   if (textoLivre.trim().length < 5) throw new ErroExtracao('Diga para onde você quer ir.');
 
   try {
-    const busca = validarBusca(await perguntarAoGemini(instrucoesBusca(textoLivre), ESQUEMA_BUSCA));
+    const busca = validarBusca(await perguntarAoModelo(instrucoesBusca(textoLivre), ESQUEMA_BUSCA));
     if (busca) return { ...busca, fonte: 'ia' };
   } catch (e) {
-    console.warn('[IA] Gemini indisponível, usando extração por regras:', e);
+    console.warn('[IA] Modelo indisponível, usando extração por regras:', e);
   }
 
   const local = extrairViagemLocal(textoLivre);
@@ -418,11 +468,11 @@ export async function revisarTexto(textoLivre: string): Promise<RevisaoTexto> {
 
   try {
     const problemas = validarRevisao(
-      await perguntarAoGemini(instrucoesRevisao(textoLivre), ESQUEMA_REVISAO, TEMPO_LIMITE_REVISAO_MS),
+      await perguntarAoModelo(instrucoesRevisao(textoLivre), ESQUEMA_REVISAO, TEMPO_LIMITE_REVISAO_MS),
     );
     if (problemas) return { problemas, fonte: 'ia' };
   } catch (e) {
-    console.warn('[IA] Gemini indisponível, revisando o texto por regras:', e);
+    console.warn('[IA] Modelo indisponível, revisando o texto por regras:', e);
   }
 
   return { problemas: revisarTextoLocal(textoLivre), fonte: 'regras' };

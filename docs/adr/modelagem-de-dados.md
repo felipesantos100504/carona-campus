@@ -316,6 +316,18 @@ Decisão: quando `EXPO_PUBLIC_GEMINI_API_KEY` está no `.env`, o app chama a Gem
 
 Risco assumido: a chave vai dentro do app compilado e pode ser extraída por quem inspecionar o app. Mitigações: a chave fica só no `.env` (fora do Git), é restrita à Gemini API no Google Cloud, o projeto está no plano gratuito (sem cobrança, apenas limite de uso) e a chave pode ser revogada e trocada a qualquer momento. Para uma versão publicada, o caminho correto é o AI Logic com App Check ou uma função no servidor.
 
+### Revisão (2026-11-30): OpenAI como provedor e servidor intermediário na versão web
+
+Na conferência para a entrega final, o projeto clonado do GitHub sem chave no `.env` não chegava à IA: o AI Logic continuava respondendo "Firebase AI Logic genai config not found" e todo texto caía na extração por regras. Um integrante tinha uma chave da OpenAI disponível.
+
+Decisão: `src/data/ia.ts` ganhou um terceiro caminho, usado primeiro quando `EXPO_PUBLIC_OPENAI_API_KEY` está no `.env`: a API da OpenAI (`gpt-5.4-mini`, configurável por `EXPO_PUBLIC_OPENAI_MODEL`), com saída estruturada em JSON Schema no modo estrito. Nesse modo todo campo é obrigatório, então os campos opcionais dos esquemas aceitam `null`, que a validação já tratava como "não informado". A ordem ficou: OpenAI, Gemini API com chave, Firebase AI Logic e, por fim, as regras. As instruções, a validação campo a campo, os tempos limite e o plano B não mudaram.
+
+Na versão web publicada, `EXPO_PUBLIC_OPENAI_URL` aponta para `scripts/servidor-web.mjs`, que serve o build e repassa as chamadas à OpenAI com a chave guardada no servidor. A chave não vai dentro do JavaScript. É a alternativa "servidor intermediando a chamada", que este ADR tinha descartado por exigir o plano Blaze nas Cloud Functions, feita aqui num servidor próprio. O servidor fixa o modelo, limita o tamanho do pedido e as chamadas por minuto, e tem um interruptor (`/api/ia-falha`) para demonstrar o plano B.
+
+Testado em 30/11 com a OpenAI real: publicação, busca e revisão responderam pela IA. Com o servidor devolvendo erro 503 e devolvendo um texto que não é o JSON esperado, as três usaram as regras, e um texto sem viagem liberou o preenchimento manual.
+
+Riscos assumidos: no app de celular a chave continua embutida no app, como na revisão de 19/11. A OpenAI cobra por uso, na conta de quem criou a chave, ao contrário do plano gratuito do Gemini. O caminho do Gemini continua no código, mas não foi testado de novo nesta data.
+
 ---
 
 ## ADR-0008 — Foto de perfil guardada no próprio Firestore
