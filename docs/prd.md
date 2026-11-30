@@ -46,7 +46,7 @@ Pessoas que fazem viagens intermunicipais com regularidade — estudantes, traba
 
 ## 5. Onde a IA entra no produto
 
-A Inteligência Artificial (LLM via Gemini) **interpreta texto livre** nos dois lados da carona:
+A Inteligência Artificial (LLM: OpenAI ou Gemini, conforme a chave configurada) **interpreta texto livre** nos dois lados da carona:
 
 - **Motorista (publicação):** organiza a mensagem do motorista nos campos da viagem (origem, destino, paradas, ponto de embarque, data, horário, vagas, valor por vaga e dias de recorrência). O motorista escreve como se estivesse mandando uma mensagem no WhatsApp — por exemplo, "saio do Posto Fênix em Pato Branco toda sexta às 18h pra Curitiba, passo por Guarapuava e Ponta Grossa, 3 vagas, R$ 90" — e confirma os dados antes de publicar.
 - **Revisão de textos públicos:** antes de publicar as observações da carona ou de salvar o "Sobre você" do perfil, confere se o texto expõe contatos ou documentos ou tem linguagem ofensiva, e avisa a pessoa (RF-19).
@@ -72,9 +72,9 @@ Sem a IA, a publicação volta a ser um formulário com vários campos (origem, 
 
 Lugares dentro de uma cidade (universidade, posto, rodoviária) nunca são tratados como cidade: viram ponto de embarque ou são ignorados.
 
-**Como é implementada:** Gemini (`gemini-3.5-flash-lite`) chamado pelo Firebase AI Logic, que guarda a chave da API no Firebase. A resposta é pedida em JSON com formato fixo (saída estruturada) e cada campo é validado pelo app antes de preencher o formulário (ADR-0007).
+**Como é implementada:** um único módulo (`src/data/ia.ts`) chama o modelo configurado no `.env`: OpenAI (`gpt-5.4-mini`) ou Gemini (`gemini-3.5-flash-lite`, pela Gemini API ou pelo Firebase AI Logic). A resposta é pedida em JSON com formato fixo (saída estruturada) e cada campo é validado pelo app antes de preencher o formulário (ADR-0007).
 
-**Quando a API falha:** se o Gemini estiver fora do ar, demorar mais de 15 segundos ou responder fora do formato esperado, o app avisa o motorista e usa uma extração por regras (reconhece as cidades do catálogo e padrões como "pra Curitiba", "passo por Guarapuava", "18h", "3 vagas", "R$ 90"). Se nem ela reconhecer nada, libera todos os campos para preenchimento manual. A publicação nunca é bloqueada. Na revisão de textos, a IA espera até 8 segundos; se falhar, padrões programados apontam telefone, e-mail, CPF, chave Pix e links (a linguagem ofensiva só é detectada pela IA).
+**Quando a API falha:** se o modelo estiver fora do ar, demorar mais de 15 segundos ou responder fora do formato esperado, o app avisa o motorista e usa uma extração por regras (reconhece as cidades do catálogo e padrões como "pra Curitiba", "passo por Guarapuava", "18h", "3 vagas", "R$ 90"). Se nem ela reconhecer nada, libera todos os campos para preenchimento manual. A publicação nunca é bloqueada. Na revisão de textos, a IA espera até 8 segundos; se falhar, padrões programados apontam telefone, e-mail, CPF, chave Pix e links (a linguagem ofensiva só é detectada pela IA).
 
 **Dados enviados à LLM:** apenas o texto livre digitado pelo motorista ou pelo passageiro (ou o texto a ser revisado) (sem e-mail, foto, localização ou qualquer outro dado de identificação do usuário).
 

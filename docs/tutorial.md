@@ -19,7 +19,7 @@ Nas próximas vezes, entre pela aba **Entrar** com e-mail e senha. A sessão fic
 ## 2. Buscar uma carona (passageiro)
 
 **Do jeito mais rápido, com IA:** na aba **Buscar**, escreva no quadro "Diga para onde você precisa ir" o que você precisa, por exemplo:
-> preciso ir pra Cascavel sexta à noite, saindo do Posto Fênix em Quedas do Iguaçu
+> preciso ir pra Cascavel sexta às 7h, saindo do Posto Fênix em Quedas do Iguaçu
 
 ou, dentro da cidade:
 > preciso ir do Mercado Ítalo até a UTFPR amanhã às 18h30
@@ -50,7 +50,7 @@ O valor por vaga é apenas informativo: o pagamento é combinado diretamente com
 
 1. Na aba **Publicar**, escreva a viagem como numa mensagem de WhatsApp. Exemplo:
    > saio de Pato Branco toda sexta às 18h pra Curitiba, passo por Guarapuava e Ponta Grossa, 3 vagas, R$ 90
-2. Toque em **Interpretar com IA**. O Gemini organiza origem, destino, paradas, data, horário, vagas, valor e os dias da semana (se a viagem se repete).
+2. Toque em **Interpretar com IA**. A IA organiza origem, destino, paradas, data, horário, vagas, valor e os dias da semana (se a viagem se repete).
 3. Confira os campos e corrija o que precisar. Dá para remover ou adicionar paradas, informar o **ponto de embarque** (ex.: "Posto Fênix", "rodoviária"), adicionar **Pontos de passagem** na ordem do caminho (ex.: Mercado Ítalo → Posto Stop → UTFPR; os lugares conhecidos aparecem como sugestão), ligar **Repetir toda semana** e escrever **Observações** para o passageiro (ex.: "uma mala média por pessoa").
 4. Toque em **Publicar carona**. Antes de publicar, a IA confere o ponto de embarque e as observações, que ficam visíveis para todos. Se o texto tiver telefone, e-mail, documento, chave Pix, link ou linguagem ofensiva, o app avisa: corrija o texto ou toque em **Publicar mesmo assim**. O mesmo vale para o "Sobre você" no **Perfil**.
 5. O app abre os detalhes da carona publicada.

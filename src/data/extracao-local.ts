@@ -1,7 +1,7 @@
 import { APELIDOS, CIDADES, mesmoPonto, normalizar, pontoConhecido, pontosNoTexto } from './cidades';
 import type { ViagemExtraida } from './ia';
 
-// Extração por regras (sem IA), usada como plano B quando o Gemini falha ou
+// Extração por regras (sem IA), usada como plano B quando o modelo de IA falha ou
 // responde fora do formato esperado (RF-16). Reconhece só as cidades do
 // catálogo e padrões simples ("18h", "3 vagas", "R$ 90", "toda sexta").
 
